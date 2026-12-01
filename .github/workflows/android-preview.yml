@@ -1,0 +1,64 @@
+name: Android preview APKs
+
+on:
+  pull_request:
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/android-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify both APKs
+        run: |
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+          "$sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          android="$ANDROID_HOME/platforms/android-35/android.jar"
+          work=$(mktemp -d)
+          mkdir -p "$work/classes" "$work/dex" apks
+          javac --release 8 -classpath "$android" -d "$work/classes" mobile/android/MainActivity.java
+          jar cf "$work/classes.jar" -C "$work/classes" .
+          "$tools/d8" --min-api 28 --lib "$android" --output "$work/dex" "$work/classes.jar"
+          keytool -genkeypair -keystore "$work/preview.jks" -storepass changeit \
+            -keypass changeit -alias preview -keyalg RSA -keysize 2048 \
+            -validity 3650 -dname 'CN=Craft Anything Android Preview'
+          for language in en es; do
+            label="Craft Anything"
+            if [[ "$language" == es ]]; then label="Craft Anything (Español)"; fi
+            cat > "$work/AndroidManifest.xml" <<EOF
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="ai.storyteller.craftmobile.$language" android:versionCode="1" android:versionName="0.1">
+            <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+            <application android:label="$label" android:allowBackup="false">
+              <activity android:name="ai.storyteller.craftmobile.MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+            "$tools/aapt2" link -I "$android" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
+            zip -j "$work/base.apk" "$work/dex/classes.dex"
+            "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
+            apk="apks/Craft-Anything-$language.apk"
+            "$tools/apksigner" sign --ks "$work/preview.jks" --ks-pass pass:changeit --out "$apk" "$work/aligned.apk"
+            "$tools/apksigner" verify --verbose "$apk"
+            "$tools/aapt" dump badging "$apk"
+            rm "$work/base.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Craft-Anything-Android
+          path: apks/*.apk
+          if-no-files-found: error
