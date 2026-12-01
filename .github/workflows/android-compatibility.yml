@@ -1,0 +1,35 @@
+name: Android compatibility
+
+on:
+  push:
+    paths:
+      - '.github/workflows/android-compatibility.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/android-compatibility.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust and Android NDK
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
+          sdkmanager 'ndk;27.3.13750724'
+      - name: Check the shared analysis crates on Android
+        run: |
+          ndk="$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$ndk/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$ndk/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$ndk/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo +1.97.0 check --locked --target aarch64-linux-android \
+            -p craft-anything-formats -p craft-anything-analysis
