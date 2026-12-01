@@ -36,8 +36,9 @@ jobs:
             if [[ "$language" == es ]]; then label="Craft Anything (Español)"; fi
             cat > "$work/AndroidManifest.xml" <<EOF
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="ai.storyteller.craftmobile.$language" android:versionCode="1" android:versionName="0.1">
+              package="ai.storyteller.craftmobile.$language" android:versionCode="2" android:versionName="0.2">
             <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
             <application android:label="$label" android:allowBackup="false">
               <activity android:name="ai.storyteller.craftmobile.MainActivity" android:exported="true">
                 <intent-filter>
